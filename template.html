@@ -33,6 +33,8 @@ main{flex:1;min-width:0}#cnt{margin-bottom:10px;color:var(--mut)}
 <label>最少評價數：<b id="vc">0</b></label><input type="range" id="c" min="0" max="5000" step="100" value="0">
 <label class="chk"><input type="checkbox" id="sale" checked>只看特價中</label>
 <label class="chk"><input type="checkbox" id="hide" checked>隱藏成人內容</label>
+<label for="mode">遊玩模式</label><select id="mode"><option value="all" selected>全部</option><option value="solo">單人</option><option value="coop">連線合作</option></select>
+<label class="chk"><input type="checkbox" id="hidePvp" checked>隱藏 PvP 遊戲</label>
 <label class="chk"><input type="checkbox" id="rec">只看我的推薦</label>
 <label>排序</label><select id="s"><option value="rec">推薦優先</option><option value="pct" selected>折扣高到低</option><option value="p">價格低到高</option><option value="rv">好評率高到低</option><option value="rc">評價數多到少</option><option value="y">發售新到舊</option></select>
 <label>標籤（多選為「且」）</label><div class="tags" id="tags"></div><button id="x">重設篩選</button>
@@ -45,20 +47,23 @@ $("tags").onclick=e=>{if(!e.target.classList.contains("tag"))return;const t=e.ta
 const nt=n=>"NT$ "+n.toLocaleString();
 function go(){
  const q=$("q").value.trim().toLowerCase(),d=+$("d").value,p=+$("p").value,r=+$("r").value,c=+$("c").value;
+ const mode=$("mode").value,recField=mode==="all"?"rec":"rec_"+mode,rec=g=>g[recField];
  $("vd").textContent=d;$("vp").textContent=p;$("vr").textContent=r;$("vc").textContent=c;
- let a=D.filter(g=>g.pct>=d&&g.p<=p&&g.rv>=r&&g.rc>=c&&(!$("sale").checked||g.pct>0)&&(!$("hide").checked||!g.adult)&&(!$("rec").checked||g.rec)
+ let a=D.filter(g=>g.pct>=d&&g.p<=p&&g.rv>=r&&g.rc>=c&&(!$("sale").checked||g.pct>0)&&(!$("hide").checked||!g.adult)
+  &&(mode==="all"||g[mode])&&(!$("hidePvp").checked||!g.pvp)&&(!$("rec").checked||rec(g))
   &&(!q||(g.n+g.tags.join()).toLowerCase().includes(q))&&[...sel].every(t=>g.tags.includes(t)));
  const s=$("s").value;
- a.sort((x,y)=>s=="p"?x.p-y.p:s=="rec"?(y.rec-x.rec||y.pct-x.pct):y[s]-x[s]);
+ a.sort((x,y)=>s=="p"?x.p-y.p:s=="rec"?(rec(y)-rec(x)||y.pct-x.pct):y[s]-x[s]);
  $("cnt").textContent="符合 "+a.length+" 款";
  $("g").innerHTML=a.map(g=>`<a class="c" target="_blank" rel="noopener" href="https://store.steampowered.com/app/${g.id}">
- ${g.rec?`<span class="r r${g.rec}">${g.rec==2?"首選":"推薦"}</span>`:""}
+ ${rec(g)?`<span class="r r${rec(g)}">${rec(g)==2?"首選":"推薦"}</span>`:""}
  <img loading="lazy" src="https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/${g.id}/header.jpg" alt="">
  <div class="b"><div class="t">${g.n}</div><div class="m">好評 ${g.rv}%（${g.rc.toLocaleString()} 則）${g.y?"｜"+g.y:""}</div>
+ ${g.solo||g.coop||g.pvp?`<div class="m">${[g.solo&&"單人",g.coop&&"連線",g.pvp&&"PvP"].filter(Boolean).join("｜")}</div>`:""}
  <div class="tg">${g.tags.slice(0,5).join("、")}</div>
  ${g.hit?.length?`<div class="tg">符合你的口味：${g.hit.join("、").replaceAll("&","&amp;").replaceAll("<","&lt;")}</div>`:""}
  <div class="pr">${g.pct?`<span class="d">-${g.pct}%</span><span class="o">${nt(g.o)}</span>`:""}<span class="f">${g.free?"免費":nt(g.p)}</span></div></div></a>`).join("")}
 document.querySelectorAll("aside input,aside select").forEach(e=>e.oninput=go);
-$("x").onclick=()=>{$("q").value="";$("d").value=0;$("p").value=2000;$("r").value=0;$("c").value=0;$("sale").checked=true;$("hide").checked=true;$("rec").checked=false;$("s").value="pct";sel.clear();document.querySelectorAll(".tag.on").forEach(e=>e.classList.remove("on"));go()};
+$("x").onclick=()=>{$("q").value="";$("d").value=0;$("p").value=2000;$("r").value=0;$("c").value=0;$("sale").checked=true;$("hide").checked=true;$("mode").value="all";$("hidePvp").checked=true;$("rec").checked=false;$("s").value="pct";sel.clear();document.querySelectorAll(".tag.on").forEach(e=>e.classList.remove("on"));go()};
 go();
 </script></html>

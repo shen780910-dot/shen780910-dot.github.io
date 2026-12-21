@@ -19,6 +19,12 @@ API = "https://api.steampowered.com"
 DEFAULT_STEAMID = "76561198043403621"
 BATCH_SIZE = 100
 TAG_WEIGHTS = (1.0, 0.9, 0.8, 0.7, 0.6, 0.5, 0.4, 0.3)
+# 模式標籤只用於辨識遊玩方式，保留原始位置但不計入相符分數。
+MODE_TAG_IDS = {3859, 4182, 1685, 3843, 3841, 7368, 1775, 176981, 128, 1100689}
+MODE_TAG_WORDS = ("多人", "單人", "合作", "pvp", "pve")
+PVP_TAG_IDS = {1775, 3878, 5055}
+PVP_TAG_WORDS = ("pvp", "競技", "電競", "大逃殺")
+COOP_CATEGORY_IDS = {9, 38, 39, 24}
 TAIPEI = timezone(timedelta(hours=8))
 
 
@@ -78,7 +84,7 @@ def owned_playtimes(steamid):
     key = os.environ.get("STEAM_API_KEY")
     try:
         if not key:
-            raise UpdateError("未設定 STEAM_API_KEY")
+            raise UpdateError("未設定 Steam API 金鑰")
         games = fetch_list(
             "IPlayerService/GetOwnedGames/v1/",
             {"key": key, "steamid": steamid, "include_played_free_games": 1, "include_appinfo": 0},
@@ -107,7 +113,8 @@ def store_items(appids, *, tags_only=False):
     data_request = {"include_tag_count": len(TAG_WEIGHTS)}
     if not tags_only:
         data_request.update(
-            include_basic_info=True, include_reviews=True, include_release=True, include_assets=True
+            include_basic_info=True, include_reviews=True, include_release=True,
+            include_all_purchase_options=True,
         )
     for start in range(0, len(appids), BATCH_SIZE):
         request = {
@@ -128,7 +135,19 @@ def store_items(appids, *, tags_only=False):
             print(f"警告：{exc}，略過這批遊玩遊戲。", file=sys.stderr)
 
 
-def interest_profile(playtimes):
+def tag_matches(tagid, names, ids, words):
+    name = names.get(tagid, "").casefold()
+    return tagid in ids or any(word in name for word in words)
+
+
+def is_pvp(tagids, names):
+    return any(
+        type(tagid) is int and tag_matches(tagid, names, PVP_TAG_IDS, PVP_TAG_WORDS)
+        for tagid in tagids
+    )
+
+
+def interest_profile(playtimes, names):
     weights = {appid: math.log1p(minutes / 60) for appid, minutes in playtimes.items() if minutes >= 60}
     scores = Counter()
     included = set()
@@ -139,11 +158,13 @@ def interest_profile(playtimes):
         tagids = item.get("tagids")
         if type(appid) is not int or appid not in weights or appid in included:
             continue
-        if not isinstance(tagids, list):
+        if not isinstance(tagids, list) or is_pvp(tagids, names):
             continue
         contributed = False
         for tagid, position in zip(tagids, TAG_WEIGHTS):
-            if type(tagid) is int and tagid > 0:
+            if type(tagid) is int and tagid > 0 and not tag_matches(
+                tagid, names, MODE_TAG_IDS, MODE_TAG_WORDS
+            ):
                 scores[tagid] += weights[appid] * position
                 contributed = True
         if contributed:
@@ -167,7 +188,7 @@ def collect_rows(appids, names, recommendations, playtimes, interests):
     top = [keyword.casefold() for keyword in recommendations["top"]]
     second = [keyword.casefold() for keyword in recommendations["second"]]
     rows = []
-    candidates = []
+    pools = {"solo": [], "coop": []}
     counts = Counter()
     for item in store_items(appids):
         if item.get("success", 1) != 1 and not item.get("name"):
@@ -177,13 +198,18 @@ def collect_rows(appids, names, recommendations, playtimes, interests):
         reviews = (item.get("reviews") or {}).get("summary_filtered") or {}
         basic = item.get("basic_info") or {}
         release_date = (item.get("release") or {}).get("steam_release_date")
-        tagids = (item.get("tagids") or [])[:len(TAG_WEIGHTS)]
+        all_tagids = item.get("tagids") or []
+        tagids = all_tagids[:len(TAG_WEIGHTS)]
         tags = [names[tagid] for tagid in tagids if tagid in names]
         counts.update(tags[:5])
 
         name = item["name"]
         adult = bool({3, 4}.intersection(item.get("content_descriptorids") or []))
-        eligible = item["appid"] not in playtimes and not adult
+        categories = (item.get("categories") or {}).get("supported_player_categoryids") or []
+        solo = 2 in categories
+        coop = bool(COOP_CATEGORY_IDS.intersection(categories))
+        pvp = is_pvp(all_tagids, names)
+        eligible = item["appid"] not in playtimes and not adult and not pvp
         rec = 0
         if eligible:
             folded = name.casefold()
@@ -193,12 +219,16 @@ def collect_rows(appids, names, recommendations, playtimes, interests):
                 rec = 1
 
         positions = TAG_WEIGHTS[:len(tagids)]
+        scored_tags = [
+            (tagid, position) for tagid, position in zip(tagids, positions)
+            if not tag_matches(tagid, names, MODE_TAG_IDS, MODE_TAG_WORDS)
+        ]
         score = (
-            sum(position * interests.get(tagid, 0) for tagid, position in zip(tagids, positions))
+            sum(position * interests.get(tagid, 0) for tagid, position in scored_tags)
             / sum(positions) if positions else 0
         )
         hit_ids = sorted(
-            (tagid for tagid in tagids if tagid in names and interests.get(tagid, 0) > 0.3),
+            (tagid for tagid, _ in scored_tags if tagid in names and interests.get(tagid, 0) > 0.3),
             key=interests.__getitem__,
             reverse=True,
         )
@@ -215,27 +245,42 @@ def collect_rows(appids, names, recommendations, playtimes, interests):
             "tags": tags,
             "y": time.gmtime(release_date).tm_year if release_date else 0,
             "adult": adult,
+            "solo": solo,
+            "coop": coop,
+            "pvp": pvp,
             "rec": rec,
+            "rec_solo": 0,
+            "rec_coop": 0,
             "hit": [names[tagid] for tagid in hit_ids[:3]],
             "score": round(score, 2),
             "desc": (basic.get("short_description") or "")[:120],
             "free": bool(price.get("is_free") or item.get("is_free")),
         }
         rows.append(row)
-        if eligible and interests:
-            candidates.append((score, row))
+        if eligible:
+            for mode, candidates in pools.items():
+                if row[mode]:
+                    candidates.append((score, row))
     if not rows:
         raise UpdateError("遊戲詳細資料 API 回傳 0 筆可用資料")
 
+    if interests:
+        for mode, candidates in pools.items():
+            rank_pool(candidates, f"rec_{mode}")
+    for row in rows:
+        row["rec"] = max(row["rec"], row["rec_solo"], row["rec_coop"])
+    return rows, [tag for tag, _ in counts.most_common(24)], pools
+
+
+def rank_pool(candidates, field):
     candidates.sort(key=lambda entry: (-entry[0], entry[1]["id"]))
     top_count = math.ceil(len(candidates) * 0.10)
     second_count = math.ceil(len(candidates) * 0.25)
     for rank, (_, row) in enumerate(candidates[:second_count], start=1):
         if rank <= top_count and row["rv"] >= 80:
-            row["rec"] = 2
+            row[field] = 2
         elif row["rv"] >= 75:
-            row["rec"] = max(row["rec"], 1)
-    return rows, [tag for tag, _ in counts.most_common(24)]
+            row[field] = 1
 
 
 def write_page(rows, tags):
@@ -269,10 +314,10 @@ def main():
         appids = wishlist_appids(steamid)
         names = tag_names()
         playtimes = owned_playtimes(steamid)
-        interests, included = interest_profile(playtimes)
+        interests, included = interest_profile(playtimes, names)
         if playtimes and not interests:
             print("警告：沒有滿 60 分鐘且有可用標籤的遊戲，退回手動名單。", file=sys.stderr)
-        rows, tags = collect_rows(appids, names, recommendations, playtimes, interests)
+        rows, tags, pools = collect_rows(appids, names, recommendations, playtimes, interests)
         write_page(rows, tags)
     except UpdateError as exc:
         print(f"更新失敗：{exc}", file=sys.stderr)
@@ -291,6 +336,13 @@ def main():
     counts = Counter(row["rec"] for row in rows)
     sales = sum(row["pct"] > 0 for row in rows)
     print(f"已產出 out/index.html，共 {len(rows)} 筆，特價 {sales} 筆，首選 {counts[2]} 款，推薦 {counts[1]} 款。")
+    summaries = []
+    for mode, label in (("solo", "單人池"), ("coop", "連線池")):
+        candidates = pools[mode]
+        counts = Counter(row[f"rec_{mode}"] for _, row in candidates)
+        summaries.append(f"{label} {len(candidates)} 款：首選 {counts[2]}、推薦 {counts[1]}")
+    excluded = "、".join(row["n"] for row in rows if row["pvp"])
+    print(f"{'；'.join(summaries)}；被 PvP 規則排除的遊戲：{excluded or '無'}")
     return 0
 
 
