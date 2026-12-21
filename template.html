@@ -1,0 +1,63 @@
+<!doctype html><html lang="zh-Hant"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Steam 願望清單特價篩選</title>
+<style>
+:root{--bg:#14181f;--card:#1e2530;--ink:#e6ebf2;--mut:#8b97a8;--acc:#66c0f4;--g:#a4d007}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,"PingFang TC",sans-serif}
+header{padding:16px 20px;border-bottom:1px solid #2b3442}h1{margin:0;font-size:20px}small{color:var(--mut)}
+.wrap{display:flex;gap:20px;padding:16px 20px;align-items:flex-start}
+aside{width:260px;flex:none;position:sticky;top:12px;background:var(--card);padding:14px;border-radius:10px}
+aside label{display:block;margin:12px 0 4px;color:var(--mut);font-size:13px}
+aside input[type=text],select{width:100%;padding:7px;background:#12171e;color:var(--ink);border:1px solid #2b3442;border-radius:6px}
+input[type=range]{width:100%}.chk{display:flex;gap:8px;align-items:center;margin:8px 0;color:var(--ink)!important;font-size:14px!important}
+.tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.tag{padding:3px 9px;border-radius:99px;background:#12171e;border:1px solid #2b3442;cursor:pointer;font-size:12px;color:var(--mut);user-select:none}
+.tag.on{background:var(--acc);color:#06121c;border-color:var(--acc)}
+button{margin-top:12px;width:100%;padding:7px;background:#2b3442;color:var(--ink);border:0;border-radius:6px;cursor:pointer}
+main{flex:1;min-width:0}#cnt{margin-bottom:10px;color:var(--mut)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px}
+.c{background:var(--card);border-radius:10px;overflow:hidden;display:flex;flex-direction:column;text-decoration:none;color:inherit;position:relative}
+.c:hover{outline:2px solid var(--acc)}.c img{width:100%;aspect-ratio:460/215;object-fit:cover;background:#0d1117}
+.b{padding:10px 12px;flex:1;display:flex;flex-direction:column;gap:6px}.t{font-weight:600}
+.pr{display:flex;align-items:center;gap:8px;margin-top:auto}.d{background:var(--g);color:#1a2a00;padding:2px 7px;border-radius:4px;font-weight:700}
+.o{color:var(--mut);text-decoration:line-through;font-size:13px}.f{font-weight:700}
+.m{font-size:12px;color:var(--mut)}.tg{font-size:11px;color:var(--mut)}.ds{font-size:12px;color:var(--mut)}
+.r{position:absolute;top:8px;left:8px;padding:2px 8px;border-radius:4px;font-size:12px;font-weight:700}
+.r2{background:#f5c518;color:#2a2100}.r1{background:#66c0f4;color:#06121c}
+@media(max-width:760px){.wrap{flex-direction:column}aside{width:100%;position:static}}
+</style>
+<header><h1>Steam 願望清單特價篩選 <small>最後更新：__UPDATED__</small> <small id="meta"></small></h1></header>
+<div class="wrap"><aside>
+<label>搜尋名稱</label><input type="text" id="q" placeholder="名稱 / 標籤">
+<label>最低折扣：<b id="vd">0</b>%</label><input type="range" id="d" min="0" max="90" step="5" value="0">
+<label>最高價格：NT$ <b id="vp">2000</b></label><input type="range" id="p" min="0" max="2000" step="50" value="2000">
+<label>最低好評率：<b id="vr">0</b>%</label><input type="range" id="r" min="0" max="95" step="5" value="0">
+<label>最少評價數：<b id="vc">0</b></label><input type="range" id="c" min="0" max="5000" step="100" value="0">
+<label class="chk"><input type="checkbox" id="sale" checked>只看特價中</label>
+<label class="chk"><input type="checkbox" id="hide" checked>隱藏成人內容</label>
+<label class="chk"><input type="checkbox" id="rec">只看我的推薦</label>
+<label>排序</label><select id="s"><option value="rec">推薦優先</option><option value="pct" selected>折扣高到低</option><option value="p">價格低到高</option><option value="rv">好評率高到低</option><option value="rc">評價數多到少</option><option value="y">發售新到舊</option></select>
+<label>標籤（多選為「且」）</label><div class="tags" id="tags"></div><button id="x">重設篩選</button>
+</aside><main><div id="cnt"></div><div class="grid" id="g"></div></main></div>
+<script>
+const D=__DATA__,T=__TAGS__,$=i=>document.getElementById(i),sel=new Set();
+$("meta").textContent="台灣區價格｜"+D.length+" 款願望清單｜資料取自 Steam 公開 API";
+$("tags").innerHTML=T.map(t=>`<span class="tag">${t}</span>`).join("");
+$("tags").onclick=e=>{if(!e.target.classList.contains("tag"))return;const t=e.target.textContent;sel.has(t)?sel.delete(t):sel.add(t);e.target.classList.toggle("on");go()};
+const nt=n=>"NT$ "+n.toLocaleString();
+function go(){
+ const q=$("q").value.trim().toLowerCase(),d=+$("d").value,p=+$("p").value,r=+$("r").value,c=+$("c").value;
+ $("vd").textContent=d;$("vp").textContent=p;$("vr").textContent=r;$("vc").textContent=c;
+ let a=D.filter(g=>g.pct>=d&&g.p<=p&&g.rv>=r&&g.rc>=c&&(!$("sale").checked||g.pct>0)&&(!$("hide").checked||!g.adult)&&(!$("rec").checked||g.rec)
+  &&(!q||(g.n+g.tags.join()).toLowerCase().includes(q))&&[...sel].every(t=>g.tags.includes(t)));
+ const s=$("s").value;
+ a.sort((x,y)=>s=="p"?x.p-y.p:s=="rec"?(y.rec-x.rec||y.pct-x.pct):y[s]-x[s]);
+ $("cnt").textContent="符合 "+a.length+" 款";
+ $("g").innerHTML=a.map(g=>`<a class="c" target="_blank" rel="noopener" href="https://store.steampowered.com/app/${g.id}">
+ ${g.rec?`<span class="r r${g.rec}">${g.rec==2?"首選":"推薦"}</span>`:""}
+ <img loading="lazy" src="https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/${g.id}/header.jpg" alt="">
+ <div class="b"><div class="t">${g.n}</div><div class="m">好評 ${g.rv}%（${g.rc.toLocaleString()} 則）${g.y?"｜"+g.y:""}</div>
+ <div class="tg">${g.tags.slice(0,5).join("、")}</div>
+ <div class="pr">${g.pct?`<span class="d">-${g.pct}%</span><span class="o">${nt(g.o)}</span>`:""}<span class="f">${g.free?"免費":nt(g.p)}</span></div></div></a>`).join("")}
+document.querySelectorAll("aside input,aside select").forEach(e=>e.oninput=go);
+$("x").onclick=()=>{$("q").value="";$("d").value=0;$("p").value=2000;$("r").value=0;$("c").value=0;$("sale").checked=true;$("hide").checked=true;$("rec").checked=false;$("s").value="pct";sel.clear();document.querySelectorAll(".tag.on").forEach(e=>e.classList.remove("on"));go()};
+go();
+</script></html>
