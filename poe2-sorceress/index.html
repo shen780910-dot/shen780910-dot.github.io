@@ -119,7 +119,7 @@ table{border-collapse:collapse;width:100%;font-size:13.5px}th,td{border:1px soli
 
 <section id="catalog"><h2><em>圖鑑</em>所有技能寶石</h2><div class="body">
 <p class="note">1.0 所有能自己切的寶石，依階級排（階級大致是切它需要的未切割寶石等級）。顏色是屬性：力量（紅）、敏捷（綠）、智慧（藍）。女術師主要看<b>智慧</b>。滑鼠移上去看說明，點一下釘住。</p>
-<div class="row"><button id="ck-a" class="on">主動技能</button><button id="ck-s">輔助寶石</button><span id="ck-attr"></span><select id="ck-grp"></select><input type="search" id="ck-q" placeholder="搜尋名稱、標籤或說明（中英文）" style="flex:1;min-width:180px"></div>
+<div class="row"><button id="ck-a" class="on">主動技能</button><button id="ck-s">輔助寶石</button><span id="ck-attr"></span><span id="ck-rec"></span><select id="ck-grp"></select><input type="search" id="ck-q" placeholder="搜尋名稱、標籤或說明（中英文）" style="flex:1;min-width:180px"></div>
 <div class="small" id="ck-n" style="margin:8px 0"></div><div id="ck-list"></div></div></section>
 
 <section id="list"><h2><em>清單</em>技能列表（依路線與等級）</h2><div class="body"><p class="note">這個路線建議用到的所有技能與 Spirit 技能，打勾表示已取得。寶石最低可用等級來自 poe2db 的寶石等級表。</p><div class="row" id="listbtn"></div><div id="listbody" class="grid g2" style="margin-top:12px"></div></div></section>
@@ -474,13 +474,14 @@ $("#applypre").onclick=()=>{const lv=+$("#preset").value,d=DATA[C().route];if(C(
  C().sims=d.skills.concat(d.spirit).filter(x=>x.from<=lv&&BYN[x.n]).map(x=>({n:x.n,sup:(x.s||[]).map(n=>BYN[n]&&BYN[n].k==="s"?n:null).concat([null,null,null,null,null]).slice(0,5)}));save();renderSim()};
 
 /* ---- 圖鑑 ---- */
-let ck={k:"a",attr:"",grp:"",q:""};
+let ck={k:"a",attr:"",grp:"",q:"",rec:""};
 function renderCatalog(){
  $("#ck-a").classList.toggle("on",ck.k==="a");$("#ck-s").classList.toggle("on",ck.k==="s");
  const ab=$("#ck-attr");ab.innerHTML="";[["","全部"],["s","力量"],["d","敏捷"],["i","智慧"]].forEach(([k,l])=>{const b=el("button",{type:"button",className:ck.attr===k?"on":""},l);b.onclick=()=>{ck.attr=k;renderCatalog()};ab.append(b)});
+ const rb=$("#ck-rec");rb.innerHTML="";[["","女術師：全部"],["h","只看推薦"],["hm","推薦＋可用"]].forEach(([k,l])=>{const b=el("button",{type:"button",className:ck.rec===k?"on":""},l);b.onclick=()=>{ck.rec=k;renderCatalog()};rb.append(b)});
  const gs=[...new Set(GEMS.a.flatMap(g=>g.gr))].sort();const sel=$("#ck-grp");sel.style.display=ck.k==="a"?"":"none";sel.innerHTML='<option value="">全部分類</option>'+gs.map(x=>`<option${x===ck.grp?" selected":""}>${esc(x)}</option>`).join("");
  const q=ck.q.toLowerCase();const src=ck.k==="a"?GEMS.a:GEMS.s;
- const L=src.filter(g=>(!ck.attr||g.a===ck.attr)&&(ck.k!=="a"||!ck.grp||g.gr.includes(ck.grp))&&(!q||(g.z+" "+g.n+" "+tz(g.tg).join("")+g.tg+" "+(g.zd||"")+(g.sn||"")+(g.d||"")).toLowerCase().includes(q)));
+ const L=src.filter(g=>(!ck.attr||g.a===ck.attr)&&(!ck.rec||ck.rec.includes(g.sr))&&(ck.k!=="a"||!ck.grp||g.gr.includes(ck.grp))&&(!q||(g.z+" "+g.n+" "+tz(g.tg).join("")+g.tg+" "+(g.zd||"")+(g.sn||"")+(g.d||"")).toLowerCase().includes(q)));
  $("#ck-n").textContent=`共 ${L.length} 個`;const out=$("#ck-list");out.innerHTML="";
  const by={};L.forEach(g=>(by[g.t||0]=by[g.t||0]||[]).push(g));
  Object.keys(by).sort((a,b)=>a-b).forEach(t=>{out.append(el("div",{className:"tier"},t==="0"?"階級 —（其他來源）":"階級 "+t));const w=el("div",{className:"gems"});by[t].forEach(g=>{const b=gemBtn(g);b.classList.add("pin");const c=el("div",{className:"cell"});c.append(b);if(g.zd||g.d)c.append(el("p",{className:"ds"},esc(g.zd||g.d)));if(g.sn){const p=el("p",{className:"sn"});p.innerHTML=`<b class="${g.sr}">${RZ[g.sr]}</b>${esc(g.sn)}`;c.append(p)}w.append(c)});out.append(w)})}
