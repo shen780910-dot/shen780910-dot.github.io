@@ -17,6 +17,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       STEAMID: ${{ vars.STEAMID || '76561198043403621' }}
+      STEAM_API_KEY: ${{ secrets.STEAM_API_KEY }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
