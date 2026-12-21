@@ -56,6 +56,7 @@ function go(){
  <img loading="lazy" src="https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/${g.id}/header.jpg" alt="">
  <div class="b"><div class="t">${g.n}</div><div class="m">好評 ${g.rv}%（${g.rc.toLocaleString()} 則）${g.y?"｜"+g.y:""}</div>
  <div class="tg">${g.tags.slice(0,5).join("、")}</div>
+ ${g.hit?.length?`<div class="tg">符合你的口味：${g.hit.join("、").replaceAll("&","&amp;").replaceAll("<","&lt;")}</div>`:""}
  <div class="pr">${g.pct?`<span class="d">-${g.pct}%</span><span class="o">${nt(g.o)}</span>`:""}<span class="f">${g.free?"免費":nt(g.p)}</span></div></div></a>`).join("")}
 document.querySelectorAll("aside input,aside select").forEach(e=>e.oninput=go);
 $("x").onclick=()=>{$("q").value="";$("d").value=0;$("p").value=2000;$("r").value=0;$("c").value=0;$("sale").checked=true;$("hide").checked=true;$("rec").checked=false;$("s").value="pct";sel.clear();document.querySelectorAll(".tag.on").forEach(e=>e.classList.remove("on"));go()};
