@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>流亡黯道2 女術師帳 · Sorceress Ledger</title>
+<title>流亡黯道2 女術師帳 · Sorceress Ledger</title><link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 rx=%2714%27 fill=%27%23261a14%27/%3E%3Cpath d=%27M36 6 18 36h12l-4 22 20-32H34z%27 fill=%27%23e8b84a%27/%3E%3C/svg%3E">
 <style>
 :root{--bg:#e9e2d3;--pan:#f2ede1;--pan2:#e4dccb;--ink:#2a2118;--dim:#5e5242;--line:#cdbf a5;--line:#cbbd9f;--red:#8a1f1f;--gold:#7a5a12;--blue:#1f4f8a;--green:#2f6b36;--str:#b0382e;--dex:#3d8a46;--int:#2f5fb0;--r:6px}
 [data-theme=dark]{--bg:#1c1814;--pan:#26211b;--pan2:#312a22;--ink:#ece3d2;--dim:#b3a58f;--line:#4a3f31;--red:#e08a7a;--gold:#d9b25a;--blue:#7fb0ee;--green:#8fcf96;--str:#e06a5c;--dex:#6fc77a;--int:#6f9ff0}
@@ -108,7 +108,7 @@ table{border-collapse:collapse;width:100%;font-size:13.5px}th,td{border:1px soli
 <section id="tree"><h2><em>天賦樹</em>1.0 被動技能樹</h2><div class="body">
 <p class="note">點節點會自動補最短路徑，再點一次取消（接不到的會一起拿掉）。「武器組 I／II」各自記錄武器組專用的點，「主樹」是一般點數。名稱與效果為 poe2db 台灣站 1.0 資料；<b>連線畫成直線</b>（遊戲內有弧線），位置與遊戲一致。</p>
 <div class="row"><span id="tmode"></span><button id="tasc">升華樹：顯示</button><input type="search" id="tq" placeholder="搜尋節點（中文名或效果）" style="flex:1;min-width:180px"><button id="tcen">回到起點</button><button id="tclr">清除目前模式</button><button id="trec" type="button">套用建議路線</button><span id="trecmsg" class="small"></span></div>
-<div class="small" id="tinfo" style="margin:6px 0"></div>
+<div class="small" id="tinfo" style="margin:6px 0"></div><label class="small" style="display:block;margin:0 0 6px">遊戲內武器套裝點數（每組）：<input id="wpm" type="number" min="0" max="24" style="width:4em"> 　預設依「永久加成」勾選計算，這裡填的數字若較大就以這裡為準。</label>
 <canvas id="cv" aria-label="被動技能樹畫布"></canvas></div></section>
 
 <section id="gemsim"><h2><em>模擬</em>技能寶石配置</h2><div class="body">
@@ -302,7 +302,7 @@ const REW=[
 [5,"b5d","Den of Pleasure：擊殺 Armando, the Showman，讀他留下的 Book of Specialisation","武器組天賦點 +2",{pts:2}],
 [6,"b6a","Oriana's Dream：擊殺 Oriana, the Fractured","武器組天賦點 +2",{pts:2}],
 [6,"b6b","The Ziggurat Refuge：擊殺 Beast 後和 Doryani 對話","武器組天賦點 +2",{pts:2}]];
-const WPCAP=24;
+const WPMAX=24;const wpcap=()=>Math.max(bonus().pts,+C().wpm||0);
 
 /* ---- helpers on character ---- */
 function bonus(){const r={pts:0,sp:0,cold:0,light:0,fire:0};REW.forEach(x=>{if(C().chk[x[1]])for(const k in x[4])r[k]+=x[4][k]});return r}
@@ -326,7 +326,7 @@ $("#cdel").onclick=()=>{if(S.chars.length<2){alert("至少要留一個角色");r
 function renderTiles(){
  const b=bonus(),t=treeCounts(),a=ACTS[curAct()][1],w=Math.max(t.w1,t.w2);
  const tile=(l,v,s)=>`<div class="tile"><small>${l}</small><b>${v}</b><i>${s}</i></div>`;
- $("#tiles").innerHTML=tile("目前章節",a,"依等級 Lv"+C().lv)+tile("武器組天賦點",b.pts+"/"+WPCAP,"已用 武器組I "+t.w1+"／II "+t.w2)+tile("精魂","+"+b.sp,"戰役最多 +100")+tile("元素抗性",b.fire+"／"+b.cold+"／"+b.light+"%","火／冰／電，各最多 10%")+tile("升華點",C().ascn.length+"/8","主樹已用 "+t.main+" 點")}
+ $("#tiles").innerHTML=tile("目前章節",a,"依等級 Lv"+C().lv)+tile("武器組天賦點",b.pts+"/"+WPMAX,"已用 武器組I "+t.w1+"／II "+t.w2)+tile("精魂","+"+b.sp,"戰役最多 +100")+tile("元素抗性",b.fire+"／"+b.cold+"／"+b.light+"%","火／冰／電，各最多 10%")+tile("升華點",C().ascn.length+"/8","主樹已用 "+t.main+" 點")}
 
 /* ---- 進度線 ---- */
 let actSel=null;
@@ -384,10 +384,10 @@ function toggleNode(id){
  const base=new Set(t.main);
  if(set.has(id)){set.delete(id);t[key]=prune(new Set([...set,...(key==="main"?[]:t.main)])).filter(x=>set.has(x))}
  else{const p=pathTo(id);const add=[id].concat(p).filter(x=>!NB[x].t||NB[x].t!=="s");const pts=add.filter(x=>!NB[x].a);
-  if(key!=="main"&&t[key].length+pts.filter(x=>!base.has(x)).length>WPCAP){alert("武器組點數已達上限 "+WPCAP);return}
+  if(key!=="main"&&t[key].length+pts.filter(x=>!base.has(x)).length>wpcap()){alert(wpcap()?"武器組點數已達上限 "+wpcap()+"（依你在「永久加成」勾選的獎勵計算，每勾一個 +2）":"目前沒有武器組點數。請先到「永久加成」勾選已完成的任務，每個 +2 點。");return}
   add.forEach(x=>{if(!(key!=="main"&&base.has(x)))set.add(x)});t[key]=[...set]}
  save();renderTiles();tInfo();dirty=true}
-function tInfo(){const t=treeCounts();$("#tinfo").textContent=`主樹 ${t.main} 點｜武器組 I ${t.w1}/${WPCAP}｜武器組 II ${t.w2}/${WPCAP}｜目前編輯：${{main:"主樹",w1:"武器組 I",w2:"武器組 II"}[tmode]}`+(hover?`　◀ ${hover.n}`:"")}
+function tInfo(){const t=treeCounts();$("#tinfo").textContent=`主樹 ${t.main} 點｜武器組 I ${t.w1}/${wpcap()}｜武器組 II ${t.w2}/${wpcap()}｜目前編輯：${{main:"主樹",w1:"武器組 I",w2:"武器組 II"}[tmode]}`+(hover?`　◀ ${hover.n}`:"")}
 function setupTree(){
  const m=$("#tmode");[["main","主樹"],["w1","武器組 I"],["w2","武器組 II"]].forEach(([k,l])=>{const b=el("button",{type:"button",className:k===tmode?"on":""},l);b.onclick=()=>{tmode=k;m.querySelectorAll("button").forEach(x=>x.classList.toggle("on",x===b));tInfo();dirty=true};m.append(b)});
  cv=$("#cv");ctx=cv.getContext("2d");
@@ -411,10 +411,10 @@ function applyRec(){
  if(c.tree.main.length&&!confirm("套用建議路線會取代目前的主樹，確定？"))return;
  tmode="main";document.querySelectorAll("#tmode button").forEach((b,i)=>b.classList.toggle("on",i===0));c.tree.main=[];c.tree.w1=[];c.tree.w2=[];
  const put=(cands,key)=>{key=key||"main";tmode=key;let best=null;cands.forEach(id=>{const n=NB[id];if(!clickable(n))return;const p=allocated().has(id)?[]:pathTo(id);if(allocated().has(id)){best=best||[];return}if(p.length&&(!best||p.length<best.length))best=p});
-  if(best===null){tmode="main";return false}const ad=best.filter(x=>NB[x].t!=="s"&&(key==="main"||!c.tree.main.includes(x)));if(key!=="main"&&c.tree[key].length+ad.length>WPCAP){tmode="main";return false}c.tree[key]=[...new Set(c.tree[key].concat(ad))];tmode="main";return true};
+  if(best===null){tmode="main";return false}const ad=best.filter(x=>NB[x].t!=="s"&&(key==="main"||!c.tree.main.includes(x)));if(key!=="main"&&c.tree[key].length+ad.length>wpcap()){tmode="main";return false}c.tree[key]=[...new Set(c.tree[key].concat(ad))];tmode="main";return true};
  let stg=0;r.st.filter(s=>s.f<=lv).forEach(s=>{stg++;s.ids.forEach(cs=>{if(!put(cs))miss.push(NB[cs[0]].n)})});
  let asc=0;if(lv>=14){if(!c.asc)miss.push("升華（尚未選擇升華職業）");else r.asc.forEach(cs=>{if(put(cs))asc++;else miss.push(NB[cs[0]].n+"（不屬於目前升華）")})}
- let ws=0;if(lv>=14)["w1","w2"].forEach(k=>(r[k]||[]).forEach(cs=>{if(put(cs,k))ws++;else miss.push(NB[cs[0]].n+"（武器組）")}));
+ let ws=0;if(lv>=14)["w1","w2"].forEach(k=>(r[k]||[]).forEach(cs=>{if(put(cs,k))ws++;else miss.push(NB[cs[0]].n+"（武器組點數不足，目前上限 "+wpcap()+"）")}));
  save();renderTiles();tInfo();dirty=true;
  const n=c.tree.main.filter(x=>!NB[x].a).length;
  $("#trecmsg").textContent=`已套用 Lv${lv} 以前的 ${stg} 段建議：主樹 ${n} 點、升華 ${asc} 個顯著節點`+(ws?`、武器組 ${ws} 個（組 I：Stormbreaker；組 II：詛咒大師（詛咒效果）。來源只給類別，詛咒大師是我挑的；火傷節點沒挑，元素曝曬的節點已在主樹）`:"")+(miss.length?`；沒點到：${miss.join("、")}`:"")+"。路徑連接點為最短路徑估算。"}
@@ -536,8 +536,8 @@ function renderGuide(){
  box.append(el("div",{className:"panel",style:"display:block"},`<h3>${esc(P[gsel][0])}</h3>`+P[gsel][1]))}
 
 /* ---- boot ---- */
-function renderAll(){renderChar();renderProgress();renderBonus();renderAsc();renderPresets();renderSim();renderCatalog();renderList();renderGuide();tInfo();dirty=true}
-setupTree();renderAll();
+function renderAll(){renderChar();renderProgress();renderBonus();renderAsc();renderPresets();renderSim();renderCatalog();renderList();renderGuide();$("#wpm").value=C().wpm||"";tInfo();dirty=true}
+setupTree();renderAll();$("#wpm").oninput=e=>{C().wpm=Math.max(0,Math.min(WPMAX,+e.target.value||0));save();tInfo();renderTiles()};
 /* 分頁：導覽列一次只顯示一個區塊 */
 const secs=[...document.querySelectorAll("main section")];
 function showTab(id){if(!secs.some(s=>s.id===id))id="char";secs.forEach(s=>s.classList.toggle("hid",s.id!==id));document.querySelectorAll("nav a").forEach(a=>a.classList.toggle("on",a.getAttribute("href")==="#"+id));try{localStorage.setItem("poe2.sorc.tab",id)}catch(e){}scrollTo(0,0);dirty=true;window.dispatchEvent(new Event("resize"))}
