@@ -405,18 +405,19 @@ function setupTree(){
  $("#tcen").onclick=centerStart;$("#trec").onclick=applyRec;
  $("#tclr").onclick=()=>{if(confirm("清除「"+{main:"主樹",w1:"武器組 I",w2:"武器組 II"}[tmode]+"」所有已點節點？")){C().tree[tmode]=[];save();renderTiles();tInfo();dirty=true}};
  tInfo();(function loop(){if(dirty){dirty=false;drawTree()}requestAnimationFrame(loop)})()}
-const REC={"storm":{"st":[{"f":1,"l":"\u8d77\u624b\uff08\u6cd5\u8853\u8207\u5143\u7d20\u50b7\u5bb3\uff09","ids":[[51184],[3823],[19125],[36302]]},{"f":14,"l":"Act 2\uff08infusion \u8207 Exposure\uff09","ids":[[33922],[52199]]},{"f":45,"l":"\u6230\u5f79\u5c3e\u7aef","ids":[[5703],[3215],[46742]]},{"f":65,"l":"Comet \u7d42\u5c40","ids":[[56349]]}],"asc":[[8867],[49189],[2857],[39640]]},"lvl":{"st":[{"f":1,"l":"\u8d77\u624b","ids":[]},{"f":14,"l":"Act 2\uff08\u7d04 29 \u9ede\uff0b\u6b66\u5668\u7d44\uff09","ids":[[51184],[3823],[19125],[5501],[36302],[33922],[52199]]},{"f":30,"l":"Act 3\uff08\u7d04 41 \u9ede\uff0b\u6b66\u5668\u7d44\uff09","ids":[[16790],[24087],[11366],[50485]]},{"f":42,"l":"Act 4\uff08\u7d04 54 \u9ede\uff0b\u6b66\u5668\u7d44\uff09","ids":[[5703],[3215],[116],[8782]]}],"asc":[[12882],[38578],[8867],[2857]]}};
+const REC={"storm":{"st":[{"f":1,"l":"\u8d77\u624b\uff08\u6cd5\u8853\u8207\u5143\u7d20\u50b7\u5bb3\uff09","ids":[[51184],[3823],[19125],[36302]]},{"f":14,"l":"Act 2\uff08infusion \u8207 Exposure\uff09","ids":[[33922],[52199]]},{"f":45,"l":"\u6230\u5f79\u5c3e\u7aef","ids":[[5703],[3215],[46742]]},{"f":65,"l":"Comet \u7d42\u5c40","ids":[[56349]]}],"asc":[[8867],[49189],[2857],[39640]],"w1":[[43139]],"w2":[[40345]]},"lvl":{"st":[{"f":1,"l":"\u8d77\u624b","ids":[]},{"f":14,"l":"Act 2\uff08\u7d04 29 \u9ede\uff0b\u6b66\u5668\u7d44\uff09","ids":[[51184],[3823],[19125],[5501],[36302],[33922],[52199]]},{"f":30,"l":"Act 3\uff08\u7d04 41 \u9ede\uff0b\u6b66\u5668\u7d44\uff09","ids":[[16790],[24087],[11366],[50485]]},{"f":42,"l":"Act 4\uff08\u7d04 54 \u9ede\uff0b\u6b66\u5668\u7d44\uff09","ids":[[5703],[3215],[116],[8782]]}],"asc":[[12882],[38578],[8867],[2857]]}};
 function applyRec(){
  const c=C(),r=REC[c.route],lv=+c.lv||1,miss=[];
  if(c.tree.main.length&&!confirm("套用建議路線會取代目前的主樹，確定？"))return;
- tmode="main";document.querySelectorAll("#tmode button").forEach((b,i)=>b.classList.toggle("on",i===0));c.tree.main=[];
- const put=cands=>{let best=null;cands.forEach(id=>{const n=NB[id];if(!clickable(n))return;const p=allocated().has(id)?[]:pathTo(id);if(allocated().has(id)){best=best||[];return}if(p.length&&(!best||p.length<best.length))best=p});
-  if(best===null)return false;c.tree.main=[...new Set(c.tree.main.concat(best.filter(x=>NB[x].t!=="s")))];return true};
+ tmode="main";document.querySelectorAll("#tmode button").forEach((b,i)=>b.classList.toggle("on",i===0));c.tree.main=[];c.tree.w1=[];c.tree.w2=[];
+ const put=(cands,key)=>{key=key||"main";tmode=key;let best=null;cands.forEach(id=>{const n=NB[id];if(!clickable(n))return;const p=allocated().has(id)?[]:pathTo(id);if(allocated().has(id)){best=best||[];return}if(p.length&&(!best||p.length<best.length))best=p});
+  if(best===null){tmode="main";return false}const ad=best.filter(x=>NB[x].t!=="s"&&(key==="main"||!c.tree.main.includes(x)));if(key!=="main"&&c.tree[key].length+ad.length>WPCAP){tmode="main";return false}c.tree[key]=[...new Set(c.tree[key].concat(ad))];tmode="main";return true};
  let stg=0;r.st.filter(s=>s.f<=lv).forEach(s=>{stg++;s.ids.forEach(cs=>{if(!put(cs))miss.push(NB[cs[0]].n)})});
  let asc=0;if(lv>=14){if(!c.asc)miss.push("升華（尚未選擇升華職業）");else r.asc.forEach(cs=>{if(put(cs))asc++;else miss.push(NB[cs[0]].n+"（不屬於目前升華）")})}
+ let ws=0;if(lv>=14)["w1","w2"].forEach(k=>(r[k]||[]).forEach(cs=>{if(put(cs,k))ws++;else miss.push(NB[cs[0]].n+"（武器組）")}));
  save();renderTiles();tInfo();dirty=true;
  const n=c.tree.main.filter(x=>!NB[x].a).length;
- $("#trecmsg").textContent=`已套用 Lv${lv} 以前的 ${stg} 段建議：主樹 ${n} 點、升華 ${asc} 個顯著節點`+(miss.length?`；沒點到：${miss.join("、")}`:"")+"。路徑連接點為最短路徑估算。"}
+ $("#trecmsg").textContent=`已套用 Lv${lv} 以前的 ${stg} 段建議：主樹 ${n} 點、升華 ${asc} 個顯著節點`+(ws?`、武器組 ${ws} 個（組 I：Stormbreaker；組 II：詛咒大師（詛咒效果）。來源只給類別，詛咒大師是我挑的；火傷節點沒挑，Exposure 的節點已在主樹）`:"")+(miss.length?`；沒點到：${miss.join("、")}`:"")+"。路徑連接點為最短路徑估算。"}
 function centerStart(){view.x=START.x;view.y=START.y;view.k=.12;dirty=true}
 function hit(e){const r=cv.getBoundingClientRect(),mx=e.clientX-r.left,my=e.clientY-r.top;const wx=view.x+(mx-r.width/2)/view.k,wy=view.y+(my-r.height/2)/view.k;let best=null,bd=1e9;const tol=Math.max(18,14/view.k);for(const n of TREE.nodes){if(n.t==="m"||(n.a&&(!showAsc||n.a!==C().asc)))continue;const dx=n.x-wx,dy=n.y-wy,d=dx*dx+dy*dy,rr=Math.max(R[n.t]||20,tol*.7);if(d<rr*rr&&d<bd){bd=d;best=n}}return best}
 function drawTree(){
