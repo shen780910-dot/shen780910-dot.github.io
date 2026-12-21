@@ -19,11 +19,16 @@ API = "https://api.steampowered.com"
 DEFAULT_STEAMID = "76561198043403621"
 BATCH_SIZE = 100
 TAG_WEIGHTS = (1.0, 0.9, 0.8, 0.7, 0.6, 0.5, 0.4, 0.3)
+MODE_TAG_COUNT = 50
 # 模式標籤只用於辨識遊玩方式，保留原始位置但不計入相符分數。
 MODE_TAG_IDS = {3859, 4182, 1685, 3843, 3841, 7368, 1775, 176981, 128, 1100689}
 MODE_TAG_WORDS = ("多人", "單人", "合作", "pvp", "pve")
 PVP_TAG_IDS = {1775, 3878, 5055}
 PVP_TAG_WORDS = ("pvp", "競技", "電競", "大逃殺")
+# 只看 PvP 標籤；分類 36／37 連附帶 PvP 模式的遊戲都會命中，太廣不用。
+PVP_CATEGORY_IDS = set()
+# ARK 這類標籤沒標 PvP 的遊戲，改放 recommend.json 的 exclude。
+PVP_APPIDS = set()
 COOP_CATEGORY_IDS = {9, 38, 39, 24}
 TAIPEI = timezone(timedelta(hours=8))
 
@@ -110,7 +115,7 @@ def owned_playtimes(steamid):
 
 
 def store_items(appids, *, tags_only=False):
-    data_request = {"include_tag_count": len(TAG_WEIGHTS)}
+    data_request = {"include_tag_count": MODE_TAG_COUNT}
     if not tags_only:
         data_request.update(
             include_basic_info=True, include_reviews=True, include_release=True,
@@ -140,14 +145,32 @@ def tag_matches(tagid, names, ids, words):
     return tagid in ids or any(word in name for word in words)
 
 
-def is_pvp(tagids, names):
-    return any(
-        type(tagid) is int and tag_matches(tagid, names, PVP_TAG_IDS, PVP_TAG_WORDS)
+def item_tags(item):
+    tagids = item.get("tagids")
+    if not isinstance(tagids, (list, tuple)):
+        tagids = []
+    weighted_tagids = [
+        tag["tagid"] for tag in item.get("tags") or []
+        if isinstance(tag, dict) and type(tag.get("tagid")) is int
+    ]
+    # 沿用原先的標籤順序計分；模式判斷可查看兩個欄位的完整回應。
+    return (tagids or weighted_tagids)[:len(TAG_WEIGHTS)], [*tagids, *weighted_tagids]
+
+
+def player_categories(item):
+    return (item.get("categories") or {}).get("supported_player_categoryids") or []
+
+
+def is_pvp(appid, categories, tagids, names):
+    return appid in PVP_APPIDS or bool(PVP_CATEGORY_IDS.intersection(categories)) or any(
+        tag_matches(tagid, names, PVP_TAG_IDS, PVP_TAG_WORDS)
         for tagid in tagids
+        if type(tagid) is int
     )
 
 
-def interest_profile(playtimes, names):
+def interest_profile(playtimes, names, exclude=()):
+    exclude = [keyword.casefold() for keyword in exclude]
     weights = {appid: math.log1p(minutes / 60) for appid, minutes in playtimes.items() if minutes >= 60}
     scores = Counter()
     included = set()
@@ -155,10 +178,13 @@ def interest_profile(playtimes, names):
         if not isinstance(item, dict) or item.get("success", 1) != 1:
             continue
         appid = item.get("appid")
-        tagids = item.get("tagids")
         if type(appid) is not int or appid not in weights or appid in included:
             continue
-        if not isinstance(tagids, list) or is_pvp(tagids, names):
+        folded = (item.get("name") or "").casefold()
+        if any(keyword in folded for keyword in exclude):
+            continue
+        tagids, all_tagids = item_tags(item)
+        if is_pvp(appid, player_categories(item), all_tagids, names):
             continue
         contributed = False
         for tagid, position in zip(tagids, TAG_WEIGHTS):
@@ -187,6 +213,7 @@ def tag_names():
 def collect_rows(appids, names, recommendations, playtimes, interests):
     top = [keyword.casefold() for keyword in recommendations["top"]]
     second = [keyword.casefold() for keyword in recommendations["second"]]
+    exclude = [keyword.casefold() for keyword in recommendations.get("exclude", [])]
     rows = []
     pools = {"solo": [], "coop": []}
     counts = Counter()
@@ -198,21 +225,25 @@ def collect_rows(appids, names, recommendations, playtimes, interests):
         reviews = (item.get("reviews") or {}).get("summary_filtered") or {}
         basic = item.get("basic_info") or {}
         release_date = (item.get("release") or {}).get("steam_release_date")
-        all_tagids = item.get("tagids") or []
-        tagids = all_tagids[:len(TAG_WEIGHTS)]
+        tagids, all_tagids = item_tags(item)
         tags = [names[tagid] for tagid in tagids if tagid in names]
         counts.update(tags[:5])
 
         name = item["name"]
+        folded = name.casefold()
         adult = bool({3, 4}.intersection(item.get("content_descriptorids") or []))
-        categories = (item.get("categories") or {}).get("supported_player_categoryids") or []
+        categories = player_categories(item)
         solo = 2 in categories
         coop = bool(COOP_CATEGORY_IDS.intersection(categories))
-        pvp = is_pvp(all_tagids, names)
-        eligible = item["appid"] not in playtimes and not adult and not pvp
+        pvp = is_pvp(item["appid"], categories, all_tagids, names)
+        # StoreItem.type 是 EStoreAppType：0（預設）為本體、1 為試玩版、
+        # 4 為 DLC、11 為音樂、13 為工具。item_type 是另一個欄位。
+        eligible = (
+            item.get("type", 0) == 0 and item["appid"] not in playtimes
+            and not adult and not pvp and not any(keyword in folded for keyword in exclude)
+        )
         rec = 0
         if eligible:
-            folded = name.casefold()
             if any(keyword in folded for keyword in top):
                 rec = 2
             elif any(keyword in folded for keyword in second):
@@ -314,7 +345,7 @@ def main():
         appids = wishlist_appids(steamid)
         names = tag_names()
         playtimes = owned_playtimes(steamid)
-        interests, included = interest_profile(playtimes, names)
+        interests, included = interest_profile(playtimes, names, recommendations.get("exclude", []))
         if playtimes and not interests:
             print("警告：沒有滿 60 分鐘且有可用標籤的遊戲，退回手動名單。", file=sys.stderr)
         rows, tags, pools = collect_rows(appids, names, recommendations, playtimes, interests)

@@ -22,5 +22,6 @@
     "斯諾德維爾",
     "磁帶怪獸",
     "奈斯"
-  ]
+  ],
+  "exclude": ["ARK: Survival Evolved"]
 }
