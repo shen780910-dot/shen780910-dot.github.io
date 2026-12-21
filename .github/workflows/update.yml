@@ -1,0 +1,38 @@
+name: Update Steam wishlist
+
+on:
+  schedule:
+    - cron: "0 1 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: steam-wishlist-update
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    env:
+      STEAMID: ${{ vars.STEAMID || '76561198043403621' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Generate wishlist page
+        run: python update.py
+      - name: Publish updated page
+        run: |
+          mkdir -p steam-wishlist
+          cp out/index.html steam-wishlist/index.html
+          git add -- steam-wishlist/index.html
+          if git diff --cached --quiet -- steam-wishlist/index.html; then
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "chore: update wishlist prices"
+          git push
