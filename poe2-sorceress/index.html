@@ -107,7 +107,7 @@ table{border-collapse:collapse;width:100%;font-size:13.5px}th,td{border:1px soli
 
 <section id="tree"><h2><em>天賦樹</em>1.0 被動技能樹</h2><div class="body">
 <p class="note">點節點會自動補最短路徑，再點一次取消（接不到的會一起拿掉）。「武器組 I／II」各自記錄武器組專用的點，「主樹」是一般點數。名稱與效果為 poe2db 台灣站 1.0 資料；<b>連線畫成直線</b>（遊戲內有弧線），位置與遊戲一致。</p>
-<div class="row"><span id="tmode"></span><button id="tasc">升華樹：顯示</button><input type="search" id="tq" placeholder="搜尋節點（中文名或效果）" style="flex:1;min-width:180px"><button id="tcen">回到起點</button><button id="tclr">清除目前模式</button></div>
+<div class="row"><span id="tmode"></span><button id="tasc">升華樹：顯示</button><input type="search" id="tq" placeholder="搜尋節點（中文名或效果）" style="flex:1;min-width:180px"><button id="tcen">回到起點</button><button id="tclr">清除目前模式</button><button id="trec" type="button">套用建議路線</button><span id="trecmsg" class="small"></span></div>
 <div class="small" id="tinfo" style="margin:6px 0"></div>
 <canvas id="cv" aria-label="被動技能樹畫布"></canvas></div></section>
 
@@ -402,9 +402,21 @@ function setupTree(){
  cv.onwheel=e=>{e.preventDefault();const r=cv.getBoundingClientRect(),mx=e.clientX-r.left,my=e.clientY-r.top;const wx=view.x+(mx-r.width/2)/view.k,wy=view.y+(my-r.height/2)/view.k;view.k=Math.max(.02,Math.min(1.5,view.k*(e.deltaY<0?1.15:1/1.15)));view.x=wx-(mx-r.width/2)/view.k;view.y=wy-(my-r.height/2)/view.k;dirty=true};
  $("#tq").oninput=e=>{q=e.target.value.trim().toLowerCase();dirty=true;if(q){const f=TREE.nodes.find(n=>(!n.a||n.a===C().asc)&&n.t!=="m"&&(n.n.toLowerCase().includes(q)||n.s.join(" ").toLowerCase().includes(q)));if(f){view.x=f.x;view.y=f.y;view.k=Math.max(view.k,.2)}}};
  $("#tasc").onclick=e=>{showAsc=!showAsc;e.target.textContent="升華樹："+(showAsc?"顯示":"隱藏");dirty=true};
- $("#tcen").onclick=centerStart;
+ $("#tcen").onclick=centerStart;$("#trec").onclick=applyRec;
  $("#tclr").onclick=()=>{if(confirm("清除「"+{main:"主樹",w1:"武器組 I",w2:"武器組 II"}[tmode]+"」所有已點節點？")){C().tree[tmode]=[];save();renderTiles();tInfo();dirty=true}};
  tInfo();(function loop(){if(dirty){dirty=false;drawTree()}requestAnimationFrame(loop)})()}
+const REC={"storm":{"st":[{"f":1,"l":"\u8d77\u624b\uff08\u6cd5\u8853\u8207\u5143\u7d20\u50b7\u5bb3\uff09","ids":[[51184],[3823],[19125],[36302]]},{"f":14,"l":"Act 2\uff08infusion \u8207 Exposure\uff09","ids":[[33922],[52199]]},{"f":45,"l":"\u6230\u5f79\u5c3e\u7aef","ids":[[5703],[3215],[46742]]},{"f":65,"l":"Comet \u7d42\u5c40","ids":[[56349]]}],"asc":[[8867],[49189],[2857],[39640]]},"lvl":{"st":[{"f":1,"l":"\u8d77\u624b","ids":[]},{"f":14,"l":"Act 2\uff08\u7d04 29 \u9ede\uff0b\u6b66\u5668\u7d44\uff09","ids":[[51184],[3823],[19125],[5501],[36302],[33922],[52199]]},{"f":30,"l":"Act 3\uff08\u7d04 41 \u9ede\uff0b\u6b66\u5668\u7d44\uff09","ids":[[16790],[24087],[11366],[50485]]},{"f":42,"l":"Act 4\uff08\u7d04 54 \u9ede\uff0b\u6b66\u5668\u7d44\uff09","ids":[[5703],[3215],[116],[8782]]}],"asc":[[12882],[38578],[8867],[2857]]}};
+function applyRec(){
+ const c=C(),r=REC[c.route],lv=+c.lv||1,miss=[];
+ if(c.tree.main.length&&!confirm("套用建議路線會取代目前的主樹，確定？"))return;
+ tmode="main";document.querySelectorAll("#tmode button").forEach((b,i)=>b.classList.toggle("on",i===0));c.tree.main=[];
+ const put=cands=>{let best=null;cands.forEach(id=>{const n=NB[id];if(!clickable(n))return;const p=allocated().has(id)?[]:pathTo(id);if(allocated().has(id)){best=best||[];return}if(p.length&&(!best||p.length<best.length))best=p});
+  if(best===null)return false;c.tree.main=[...new Set(c.tree.main.concat(best.filter(x=>NB[x].t!=="s")))];return true};
+ let stg=0;r.st.filter(s=>s.f<=lv).forEach(s=>{stg++;s.ids.forEach(cs=>{if(!put(cs))miss.push(NB[cs[0]].n)})});
+ let asc=0;if(lv>=14){if(!c.asc)miss.push("升華（尚未選擇升華職業）");else r.asc.forEach(cs=>{if(put(cs))asc++;else miss.push(NB[cs[0]].n+"（不屬於目前升華）")})}
+ save();renderTiles();tInfo();dirty=true;
+ const n=c.tree.main.filter(x=>!NB[x].a).length;
+ $("#trecmsg").textContent=`已套用 Lv${lv} 以前的 ${stg} 段建議：主樹 ${n} 點、升華 ${asc} 個顯著節點`+(miss.length?`；沒點到：${miss.join("、")}`:"")+"。路徑連接點為最短路徑估算。"}
 function centerStart(){view.x=START.x;view.y=START.y;view.k=.12;dirty=true}
 function hit(e){const r=cv.getBoundingClientRect(),mx=e.clientX-r.left,my=e.clientY-r.top;const wx=view.x+(mx-r.width/2)/view.k,wy=view.y+(my-r.height/2)/view.k;let best=null,bd=1e9;const tol=Math.max(18,14/view.k);for(const n of TREE.nodes){if(n.t==="m"||(n.a&&(!showAsc||n.a!==C().asc)))continue;const dx=n.x-wx,dy=n.y-wy,d=dx*dx+dy*dy,rr=Math.max(R[n.t]||20,tol*.7);if(d<rr*rr&&d<bd){bd=d;best=n}}return best}
 function drawTree(){
