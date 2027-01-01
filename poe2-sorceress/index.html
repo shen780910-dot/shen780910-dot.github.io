@@ -516,6 +516,16 @@ const SUPT=[["Spark", "輸出", ["Projectile Acceleration", "Efficiency I", "Arc
 const SUPG=[["輸出","輸出技能輔助"],["輔助","清怪與 Boss 技能輔助"],["增益","精魂增益輔助"]];
 function supHTML(g){const chip=n=>BYN[n]?gemBtn(BYN[n]).outerHTML:`<b>${esc(n)}</b>`;
  return `<p class="small" style="margin:0 0 8px">依據：poe2db 台灣站各技能頁的「推薦輔助寶石」表（階級 1–5）；餘燼齊射那列改照玩家攻略。階級 1–3 放左欄，階級 4–5（多為 II 版與專精類）放右欄。poe2db 沒寫推薦理由，也沒說適不適合風暴編織者，請以遊戲內說明為準。</p><table><tr><th>技能</th><th>階級 1–3</th><th>階級 4–5（二階以上）</th><th>說明</th></tr>`+SUPT.filter(r=>r[1]===g).map(([k,,l,l2,n])=>`<tr><td>${chip(k)}</td><td>${l.map(chip).join(" ")}</td><td>${l2.map(chip).join(" ")}</td><td>${esc(n)}</td></tr>`).join("")+`</table>`}
+function endHTML(){const Z=Object.values(BYN);const chip=n=>{const g=Z.find(x=>x.z===n);return g?gemBtn(g).outerHTML:`<b data-nochip>${esc(n)}</b>`};
+ const R=[["元素異常狀態時施放","精魂 100",["迸裂","彗星","元素專注","烏特雷的占卜術","秘能爆發"]],["電球","",["變形疾速施法","精準破壞","細思施法","范尼達的奮進","霜咬 II"]],["風暴漩渦","",["釋放","過剩 II","細思施法","秘能波動","亢奮"]],["寒霜爆","武器組二",["變形疾速施法","強力曝曬","冷卻時間恢復 II","豐沛痕跡 II"]],["元素要害","武器組二",["專注詛咒","廣闊區域","增強詛咒","詛咒地面","效率 II"]],["烈炎風暴","",["變形疾速施法","精準破壞","崛起風暴","火焰專精","細思施法"]],["魔力暴風","",["變形疾速施法","冷卻時間恢復 II","緩行","效率 II","魔甘娜的風暴"]],["咒符之力","",["延長持續時間 II","增幅光環 II"]],["魔力痕跡","精魂 30",["豐沛痕跡 II","和諧痕跡 II","痕跡強度","魔能氣場"]]];
+ return `<p class="small">終局進階配置，<b>不是開荒用</b>。來源：<a href="https://laoegame.com/builds/09-sorceress-comet" target="_blank" rel="noopener">老E遊戲手記</a>（資料日期 2026-12-18，原作者 animeprincess），未在遊戲內驗證。</p>
+ <p><b>門檻</b>：戒指「意志呼喚」、精魂預算 160；輔助容量 力 35／敏 25／智 150。</p>
+ <p><b>怎麼打</b>：手放電球凍住敵人，彗星自動觸發。清圖時風暴漩渦和電球交替，硬怪補烈炎風暴。Boss 先放元素要害、咒符之力，可打後依序：寒霜爆 → 烈炎風暴 → 風暴漩渦 → 電球 → 魔力暴風。</p>
+ <table><tr><th>技能</th><th>輔助</th></tr>${R.map(([s,m,l])=>`<tr><td>${chip(s)}${m?`<br><span class="small">${m}</span>`:""}</td><td>${l.map(chip).join(" ")}</td></tr>`).join("")}</table>
+ <p class="small">另一組精魂 30 技能（冰雪之心、恢復期及其輔助：延長持續時間 II、冷卻時間恢復 II、冰冷專精、冷靜）在原頁的分組不明確，以原站為準。迸裂要排在彗星前面。</p>
+ <p><b>升華</b>：二重打擊 → 風暴雕塑者 → 風暴回憶 → 拆射灌注（和開荒順序不同）。</p>
+ <p><b>裝備</b>：鳴響長杖（主：法術傷害總增、技能等級；副組二：曝曬效果）、意志呼喚、高能量護盾胸甲與頭盔、立即回復的魔力藥劑。</p>
+ <p class="small">凍不住敵人就不要照抄原站天賦樹，先點冰凍累積。天賦點法請看原站。</p>`}
 let gsel=0;
 function renderGuide(){
  const d=DATA[C().route],box=$("#guidebody");box.innerHTML="";box.className="";
@@ -527,6 +537,7 @@ function renderGuide(){
   ["裝備",d.gear.map(x=>`<div class="chk"><span class="badge">Lv${x.from}+</span><div>${esc(x.t)}</div></div>`).join("")],
   ["天賦階段",d.stages.map(s=>`<div class="chk"><span class="badge">Lv${s.from}+</span><div><b>${esc(s.label)}</b><small>${s.notables.map(n=>esc(ZH[n]||n)).join("、")}${s.notes?"<br>"+s.notes.map(esc).join("<br>"):""}</small></div></div>`).join("")],
   ["重要等級",d.marks.map(m=>`<div class="chk"><span class="badge">Lv${m[0]}</span><div>${esc(m[1])}</div></div>`).join("")],
+  ["終局",endHTML()],
   ["打王與清怪",`<div class="chk"><div><b>清怪</b><small>Spark 穿 Flame Wall：投射物穿過火牆會加火傷，通道與走廊最好用。1.0 同時射出的 Spark 對同一目標每秒只能中一次。</small></div></div><div class="chk"><div><b>Boss</b><small>Frost Bomb 上元素曝曬、Elemental Weakness 上詛咒；Orb of Storms 與 Ember Fusillade 在 Boss 旁施放，Sigil of Power 站在咒符內。</small></div></div>`]
  ];
  if(gsel>=P.length)gsel=0;
